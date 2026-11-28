@@ -1,0 +1,105 @@
+- id: auto_lock_doors_bedtime_or_leaving
+  alias: Auto-lock doors at bedtime or when leaving
+  description: Locks both Eufy doors at 10:30 PM or when everyone leaves home, and alerts if either fails to lock.
+  mode: single
+  triggers:
+    - trigger: time
+      at: "22:30:00"
+    - trigger: state
+      entity_id: zone.home
+      to: "0"
+      for:
+        minutes: 2
+  conditions: []
+  actions:
+    - action: lock.lock
+      target:
+        entity_id:
+          - lock.front_door
+          - lock.back_door
+    - delay:
+        seconds: 15
+    - if:
+        - condition: or
+          conditions:
+            - condition: state
+              entity_id: lock.front_door
+              state:
+                - unlocked
+                - jammed
+            - condition: state
+              entity_id: lock.back_door
+              state:
+                - unlocked
+                - jammed
+      then:
+        - action: notify.mobile_app_iphone_ian
+          data:
+            title: Door failed to lock!
+            message: >-
+              Front: {{ states('lock.front_door') }},
+              Back: {{ states('lock.back_door') }}
+
+- id: alert_door_left_unlocked_or_jammed
+  alias: Alert when door left unlocked or jammed
+  description: Notifies iPhone with a Lock Now button if either door stays unlocked for 15 minutes or jams.
+  mode: parallel
+  triggers:
+    - trigger: state
+      entity_id:
+        - lock.front_door
+        - lock.back_door
+      to: unlocked
+      for:
+        minutes: 15
+    - trigger: state
+      entity_id:
+        - lock.front_door
+        - lock.back_door
+      to: jammed
+  conditions: []
+  actions:
+    - variables:
+        lock_action: "LOCK_{{ trigger.entity_id | replace('.', '_') | upper }}"
+    - action: notify.mobile_app_iphone_ian
+      data:
+        title: "{{ trigger.to_state.name }} is {{ trigger.to_state.state }}"
+        message: Tap and hold to lock it now.
+        data:
+          actions:
+            - action: "{{ lock_action }}"
+              title: Lock Now
+    - wait_for_trigger:
+        - trigger: event
+          event_type: mobile_app_notification_action
+          event_data:
+            action: "{{ lock_action }}"
+      timeout:
+        minutes: 10
+      continue_on_timeout: false
+    - action: lock.lock
+      target:
+        entity_id: "{{ trigger.entity_id }}"
+
+- id: low_battery_alert_door_locks
+  alias: Low battery alert for door locks
+  description: Notifies iPhone once when either door lock crosses below 20% or 10% battery.
+  mode: parallel
+  triggers:
+    - trigger: numeric_state
+      entity_id:
+        - sensor.front_door_battery_percentage
+        - sensor.back_door_battery_percentage
+      below: 20
+    - trigger: numeric_state
+      entity_id:
+        - sensor.front_door_battery_percentage
+        - sensor.back_door_battery_percentage
+      below: 10
+  conditions: []
+  actions:
+    - action: notify.mobile_app_iphone_ian
+      data:
+        title: Lock battery low
+        message: >-
+          {{ trigger.to_state.name }} is down to {{ trigger.to_state.state }}%.

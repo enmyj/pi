@@ -1,0 +1,104 @@
+---
+# WebSocket backend for the Home Assistant `eufy_security` integration
+# (installed via Settings -> Marketplace -> Custom repositories -> https://github.com/fuatakgun/eufy_security).
+#
+# Create the secret with your SECONDARY Eufy account credentials before applying:
+#   kubectl create secret generic eufy-security-credentials \
+#     --from-literal=username='your_secondary_eufy@example.com' \
+#     --from-literal=password='your_secondary_password'
+#
+# Then apply:
+#   kubectl apply -f kube/manifests/eufy-security-ws.yaml
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: eufy-security-ws-data
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: eufy-security-ws
+  namespace: default
+  labels:
+    app: eufy-security-ws
+spec:
+  replicas: 1
+  # Required because the pod uses hostNetwork (port 3000) and a ReadWriteOnce PVC.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: eufy-security-ws
+  template:
+    metadata:
+      labels:
+        app: eufy-security-ws
+    spec:
+      # hostNetwork enables local UDP discovery (port 32108) with the Eufy HomeBase
+      # and lets Home Assistant (also hostNetwork) connect at 127.0.0.1:3000.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+        - name: eufy-security-ws
+          image: bropat/eufy-security-ws:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: ws
+              containerPort: 3000
+              protocol: TCP
+          env:
+            - name: USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: eufy-security-credentials
+                  key: username
+            - name: PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: eufy-security-credentials
+                  key: password
+            - name: COUNTRY
+              value: "US"
+            - name: LANGUAGE
+              value: "en"
+            - name: TRUSTED_DEVICE_NAME
+              value: "raspberrypi-ha"
+            - name: PORT
+              value: "3000"
+            # If you later move the Eufy HomeBase onto the isolated `internetofshit` VLAN,
+            # give it a Fixed IP in UniFi and uncomment below to bypass L2 UDP broadcast discovery:
+            # - name: STATION_IP_ADDRESSES
+            #   value: "<HOMEBASE_SERIAL>:192.168.2.x"
+          readinessProbe:
+            tcpSocket:
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: eufy-security-ws-data
