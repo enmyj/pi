@@ -18,7 +18,7 @@
           - lock.front_door
           - lock.back_door
     - delay:
-        seconds: 15
+        seconds: 25
     - if:
         - condition: or
           conditions:
@@ -88,13 +88,13 @@
   triggers:
     - trigger: numeric_state
       entity_id:
-        - sensor.front_door_battery_percentage
-        - sensor.back_door_battery_percentage
+        - sensor.front_door_battery
+        - sensor.back_door_battery
       below: 20
     - trigger: numeric_state
       entity_id:
-        - sensor.front_door_battery_percentage
-        - sensor.back_door_battery_percentage
+        - sensor.front_door_battery
+        - sensor.back_door_battery
       below: 10
   conditions: []
   actions:
