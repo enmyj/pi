@@ -31,7 +31,7 @@ spec:
               protocol: UDP
           env:
             - name: PIHOLE_DNS_
-              value: "127.0.0.1#5053"
+              value: "1.1.1.1;9.9.9.9"
             - name: TZ
               value: "America/Los_Angeles"
             - name: DNSMASQ_LISTENING
@@ -57,30 +57,6 @@ spec:
           volumeMounts:
             - name: pihole-data
               mountPath: /etc/pihole
-
-        - name: cloudflared
-          image: cloudflare/cloudflared:latest
-          args:
-            - proxy-dns
-            - --address=0.0.0.0
-            - --port=5053
-            - --upstream=https://base.dns.mullvad.net/dns-query
-            - --upstream=https://dns.quad9.net/dns-query
-            - --upstream=https://1.1.1.1/dns-query
-          ports:
-            - containerPort: 5053
-              name: cf-dns-upd
-              protocol: UDP
-            - containerPort: 5053
-              name: cf-dns-tcp
-              protocol: TCP
-          resources:
-            requests:
-              cpu: "0.1"
-              memory: "128Mi"
-            limits:
-              cpu: "0.8"
-              memory: "256Mi"
       volumes:
         - name: pihole-data
           persistentVolumeClaim:
